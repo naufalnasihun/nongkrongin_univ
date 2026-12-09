@@ -81,6 +81,12 @@
                                 <img id="qrisTopupImg" src="" alt="QR QRIS Topup" class="w-40 h-40 object-contain rounded-lg bg-white" loading="lazy">
                             @endif
                         </div>
+                        @if ($qrisStatic)
+                            <a href="{{ $qrisStatic }}" download class="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/></svg>
+                                Download QRIS
+                            </a>
+                        @endif
                         <p class="text-[11px] text-gray-500">QRIS Nongkrongin Univ</p>
                         <p id="qrisTopupNominal" class="text-sm font-semibold text-emerald-700"></p>
                         <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1 text-center">

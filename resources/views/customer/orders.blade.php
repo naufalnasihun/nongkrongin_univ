@@ -150,6 +150,12 @@
                                         <img src="{{ $qrisQrUrl }}" alt="QR QRIS" class="w-28 h-28 object-contain rounded-lg bg-white" loading="lazy">
                                     @endif
                                 </div>
+                                @if ($qrisStatic)
+                                    <a href="{{ $qrisStatic }}" download class="mt-2 inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4"/></svg>
+                                        Download QRIS
+                                    </a>
+                                @endif
                             </div>
                             <div class="text-sm min-w-0">
                                 <p class="font-semibold text-amber-900 flex items-center gap-2">
