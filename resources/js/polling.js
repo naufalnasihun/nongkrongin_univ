@@ -47,12 +47,15 @@ export function initKasirPolling() {
             if (data.baru && data.baru.length) {
                 const first = data.baru[0];
                 const jumlah = data.baru.length;
-                const pemesan = first.nim ? `${first.customer} (${first.nim})` : first.customer;
+                const pemesan = first.nim
+                    ? `${escapeHtml(first.customer)} (${escapeHtml(first.nim)})`
+                    : escapeHtml(first.customer);
+                const nomorPesanan = escapeHtml(first.nomor_pesanan);
 
                 showToast(
                     jumlah === 1
-                        ? `<b>${first.nomor_pesanan}</b> dari ${pemesan} — Rp ${formatRupiah(first.total)}`
-                        : `<b>${jumlah} pesanan baru</b> masuk. Yang terbaru: ${first.nomor_pesanan} oleh ${pemesan}.`,
+                        ? `<b>${nomorPesanan}</b> dari ${pemesan} — Rp ${formatRupiah(first.total)}`
+                        : `<b>${jumlah} pesanan baru</b> masuk. Yang terbaru: ${nomorPesanan} oleh ${pemesan}.`,
                     {
                         type: 'warning',
                         title: '🔔 Pesanan Baru Masuk!',
@@ -91,6 +94,16 @@ export function initKasirPolling() {
 
     function formatRupiah(n) {
         return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(n || 0));
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        }[char]));
     }
 
     // Hentikan polling saat tab tidak aktif, lanjutkan saat kembali aktif.

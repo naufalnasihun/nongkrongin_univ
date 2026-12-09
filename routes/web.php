@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CustomerPollingController;
 use App\Http\Controllers\KantinController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KasirPollingController;
@@ -9,10 +10,13 @@ use App\Http\Controllers\KasirRekapController;
 use App\Http\Controllers\KeranjangController;
 use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\PesananChatController;
 use App\Http\Controllers\PesananController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TopupController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WarungController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,20 +26,39 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::get('/', function () {
-    return redirect()->route('login');
-});
+Route::redirect('/', '/login');
 
 // ===============================
 // LOGIN & LOGOUT
 // ===============================
 
-Route::get('/login', [AuthController::class, 'showLogin'])
-    ->name('login');
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])
+        ->name('login');
 
-Route::post('/login', [AuthController::class, 'login'])
-    ->middleware('throttle:5,1')
-    ->name('login.process');
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:5,1')
+        ->name('login.process');
+
+    Route::get('/register', [AuthController::class, 'showRegister'])
+        ->name('register');
+
+    Route::post('/register', [AuthController::class, 'register'])
+        ->middleware('throttle:5,1')
+        ->name('register.process');
+
+    // Reset password via link email.
+    Route::get('/forgot-password', [PasswordResetController::class, 'showLinkRequestForm'])
+        ->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])
+        ->middleware('throttle:5,1')
+        ->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])
+        ->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+        ->middleware('throttle:5,1')
+        ->name('password.store');
+});
 
 Route::post('/logout', [AuthController::class, 'logout'])
     ->name('logout');
@@ -83,8 +106,16 @@ Route::middleware('auth')->group(function () {
         Route::resource('/warungs', WarungController::class)
             ->except(['show']);
 
+        Route::resource('/vouchers', VoucherController::class)
+            ->except(['show']);
+
         Route::get('/orders', [PesananController::class, 'adminIndex'])
             ->name('orders.index');
+
+        // Pembatalan paksa oleh admin (restock + refund) dengan rate limit.
+        Route::patch('/orders/{pesanan}/cancel', [PesananController::class, 'adminCancel'])
+            ->middleware('throttle:15,1')
+            ->name('orders.cancel');
 
         Route::get('/laporan', [LaporanController::class, 'index'])
             ->name('laporan.index');
@@ -112,13 +143,22 @@ Route::middleware('auth')->group(function () {
             ->name('orders.index');
 
         Route::patch('/orders/{pesanan}/status', [KasirController::class, 'updateStatus'])
+            ->middleware('throttle:60,1')
             ->name('orders.status');
 
         Route::patch('/orders/{pesanan}/paid', [KasirController::class, 'markPaid'])
+            ->middleware('throttle:60,1')
             ->name('orders.paid');
 
         Route::get('/orders/{pesanan}', [KasirController::class, 'show'])
             ->name('orders.show');
+
+        // Chat dengan customer terkait pesanan.
+        Route::get('/orders/{pesanan}/chat', [PesananChatController::class, 'index'])
+            ->name('orders.chat');
+        Route::post('/orders/{pesanan}/chat', [PesananChatController::class, 'store'])
+            ->middleware('throttle:40,1')
+            ->name('orders.chat.store');
 
         Route::get('/orders/{pesanan}/struk', [KasirController::class, 'struk'])
             ->name('orders.struk');
@@ -160,6 +200,26 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/orders', [PesananController::class, 'customerOrders'])
             ->name('orders.index');
+
+        Route::patch('/orders/{pesanan}/cancel', [PesananController::class, 'cancel'])
+            ->middleware('throttle:10,1')
+            ->name('orders.cancel');
+
+        // Upload bukti bayar QRIS.
+        Route::post('/orders/{pesanan}/bukti', [PesananController::class, 'uploadBukti'])
+            ->middleware('throttle:10,1')
+            ->name('orders.bukti');
+
+        // Chat dengan kasir terkait pesanan.
+        Route::get('/orders/{pesanan}/chat', [PesananChatController::class, 'index'])
+            ->name('orders.chat');
+        Route::post('/orders/{pesanan}/chat', [PesananChatController::class, 'store'])
+            ->middleware('throttle:40,1')
+            ->name('orders.chat.store');
+
+        // Polling status pesanan aktif (notifikasi realtime).
+        Route::get('/polling', CustomerPollingController::class)
+            ->name('polling');
 
         Route::get('/orders/{pesanan}/struk', [PesananController::class, 'struk'])
             ->name('orders.struk');

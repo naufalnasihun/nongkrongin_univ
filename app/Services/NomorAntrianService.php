@@ -23,18 +23,33 @@ class NomorAntrianService
         $huruf = $this->hurufWarung($warung);
 
         // Lock baris pesanan warung pada hari ini untuk mencegah race.
-        $atas = Pesanan::where('warung_id', $warung->id)
+        $nomorTerakhir = Pesanan::where('warung_id', $warung->id)
             ->whereDate('tanggal', $tanggal)
+            ->where('nomor_antrian', 'like', $huruf.'-%')
             ->lockForUpdate()
-            ->orderByDesc('id')
+            ->orderByDesc('nomor_antrian')
             ->value('nomor_antrian');
 
         $urut = 1;
-        if ($atas && preg_match('/-(\d+)$/', $atas, $m)) {
-            $urut = (int) $m[1] + 1;
+        if ($nomorTerakhir && preg_match('/-(\d+)$/', $nomorTerakhir, $m)) {
+            $urut = ((int) $m[1]) + 1;
         }
 
-        return $huruf.'-'.str_pad((string) $urut, 3, '0', STR_PAD_LEFT);
+        // Retry bila bentrok format lama / race.
+        for ($i = 0; $i < 20; $i++) {
+            $kandidat = $huruf.'-'.str_pad((string) ($urut + $i), 3, '0', STR_PAD_LEFT);
+
+            $sudahAda = Pesanan::where('warung_id', $warung->id)
+                ->whereDate('tanggal', $tanggal)
+                ->where('nomor_antrian', $kandidat)
+                ->exists();
+
+            if (! $sudahAda) {
+                return $kandidat;
+            }
+        }
+
+        return $huruf.'-'.now()->format('His');
     }
 
     /**

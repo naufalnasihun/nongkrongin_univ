@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Kantin;
 use App\Models\Kasir;
+use App\Models\Keranjang;
+use App\Models\KeranjangItem;
 use App\Models\Menu;
 use App\Models\Pesanan;
 use App\Models\PesananItem;
@@ -72,8 +74,20 @@ class NomorAntrianTest extends TestCase
         $menuA = $this->buatMenu($warungA, 'Menu A');
         $menuB = $this->buatMenu($warungB, 'Menu B');
 
-        $this->actingAs($customer)->post(route('customer.cart.add', $menuA), ['jumlah' => 1]);
-        $this->actingAs($customer)->post(route('customer.cart.add', $menuB), ['jumlah' => 1]);
+        // Simulasi cart campur warung (guard add() normalnya mencegah ini).
+        $keranjang = Keranjang::create(['customer_id' => $customer->customer->id]);
+        KeranjangItem::create([
+            'keranjang_id' => $keranjang->id,
+            'menu_id' => $menuA->id,
+            'jumlah' => 1,
+            'subtotal' => $menuA->harga,
+        ]);
+        KeranjangItem::create([
+            'keranjang_id' => $keranjang->id,
+            'menu_id' => $menuB->id,
+            'jumlah' => 1,
+            'subtotal' => $menuB->harga,
+        ]);
 
         $this->actingAs($customer)
             ->post(route('customer.checkout'), ['metode_bayar' => 'cash'])

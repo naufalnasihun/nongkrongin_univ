@@ -11,6 +11,8 @@ use App\Models\Menu;
 use App\Models\Pesanan;
 use App\Models\PesananItem;
 use App\Models\PesananLog;
+use App\Models\Voucher;
+use App\Models\VoucherUsage;
 use App\Models\Warung;
 use App\Services\NomorAntrianService;
 use Illuminate\Support\Facades\Auth;
@@ -33,40 +35,58 @@ class KeranjangController extends Controller
     public function add(KeranjangItemRequest $request, Menu $menu)
     {
         $jumlah = (int) $request->validated()['jumlah'];
-
-        if (! $menu->ketersediaan) {
-            return back()->with('error', 'Menu ini sedang tidak tersedia.');
-        }
-
         $keranjang = $this->getKeranjang();
 
-        // Cegah quantity keranjang melebihi stok yang tersedia.
-        $sisaStok = $menu->stok - $this->jumlahDiKeranjang($keranjang->id, $menu->id);
-        $sisaStok = max($sisaStok, 0);
+        try {
+            DB::transaction(function () use ($keranjang, $menu, $jumlah) {
+                // Lock menu agar cek stok & penambahan keranjang konsisten
+                // walau ada customer lain yang checkout bersamaan.
+                $menu = Menu::whereKey($menu->id)->lockForUpdate()->first();
 
-        if ($jumlah > $sisaStok) {
-            return back()->with('error', "Stok {$menu->nama_menu} tersisa {$sisaStok}. Tidak dapat menambah {$jumlah}.");
+                if (! $menu || ! $menu->ketersediaan) {
+                    throw new \RuntimeException('Menu ini sedang tidak tersedia.');
+                }
+
+                // Keranjang hanya boleh berisi menu dari satu warung yang sama.
+                $itemWarungLain = KeranjangItem::where('keranjang_id', $keranjang->id)
+                    ->whereHas('menu', fn ($q) => $q->where('warung_id', '!=', $menu->warung_id))
+                    ->with('menu.warung')
+                    ->first();
+
+                if ($itemWarungLain) {
+                    $namaWarung = $itemWarungLain->menu?->warung?->nama_warung ?? 'warung lain';
+
+                    throw new \RuntimeException("Keranjang Anda berisi menu dari {$namaWarung}. Selesaikan atau kosongkan keranjang dulu sebelum memesan dari warung ini.");
+                }
+
+                // Cegah quantity keranjang melebihi stok yang tersedia.
+                $sisaStok = max($menu->stok - $this->jumlahDiKeranjang($keranjang->id, $menu->id), 0);
+
+                if ($jumlah > $sisaStok) {
+                    throw new \RuntimeException("Stok {$menu->nama_menu} tersisa {$sisaStok}. Tidak dapat menambah {$jumlah}.");
+                }
+
+                $existingItem = KeranjangItem::where('keranjang_id', $keranjang->id)
+                    ->where('menu_id', $menu->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingItem) {
+                    $existingItem->jumlah += $jumlah;
+                    $existingItem->subtotal = $existingItem->jumlah * $menu->harga;
+                    $existingItem->save();
+                } else {
+                    KeranjangItem::create([
+                        'keranjang_id' => $keranjang->id,
+                        'menu_id' => $menu->id,
+                        'jumlah' => $jumlah,
+                        'subtotal' => $jumlah * $menu->harga,
+                    ]);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        DB::transaction(function () use ($keranjang, $menu, $jumlah) {
-            $existingItem = KeranjangItem::where('keranjang_id', $keranjang->id)
-                ->where('menu_id', $menu->id)
-                ->lockForUpdate()
-                ->first();
-
-            if ($existingItem) {
-                $existingItem->jumlah += $jumlah;
-                $existingItem->subtotal = $existingItem->jumlah * $menu->harga;
-                $existingItem->save();
-            } else {
-                KeranjangItem::create([
-                    'keranjang_id' => $keranjang->id,
-                    'menu_id' => $menu->id,
-                    'jumlah' => $jumlah,
-                    'subtotal' => $jumlah * $menu->harga,
-                ]);
-            }
-        });
 
         return back()->with('success', "{$menu->nama_menu} ditambahkan ke keranjang.");
     }
@@ -115,9 +135,10 @@ class KeranjangController extends Controller
         $customerId = $this->getCustomerId();
         $metodeBayar = $request->validated('metode_bayar');
         $catatan = $request->validated('catatan');
+        $kodeVoucher = $request->validated('kode_voucher');
 
         try {
-            $pesanan = DB::transaction(function () use ($customerId, $metodeBayar, $catatan) {
+            $pesanan = DB::transaction(function () use ($customerId, $metodeBayar, $catatan, $kodeVoucher) {
                 // Lock keranjang agar tidak ada perubahan bersamaan.
                 $keranjang = Keranjang::where('customer_id', $customerId)
                     ->lockForUpdate()
@@ -173,13 +194,76 @@ class KeranjangController extends Controller
                 $warungId = $warungIds->first();
                 $warung = $warungId ? Warung::find($warungId) : null;
 
+                // ---- Voucher diskon ----
+                // Dihitung penuh di server; input customer hanya kode voucher.
+                $subtotalHarga = (float) $totalHarga;
+                $voucher = null;
+                $diskon = 0.0;
+
+                if ($kodeVoucher) {
+                    $voucher = Voucher::where('kode', $kodeVoucher)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $voucher) {
+                        throw new \RuntimeException('Kode voucher tidak ditemukan.');
+                    }
+
+                    if (! $voucher->aktif) {
+                        throw new \RuntimeException('Voucher ini sedang tidak aktif.');
+                    }
+
+                    if ($voucher->mulai_at && $voucher->mulai_at->isFuture()) {
+                        throw new \RuntimeException('Voucher belum bisa dipakai (periode belum mulai).');
+                    }
+
+                    if ($voucher->berakhir_at && $voucher->berakhir_at->isPast()) {
+                        throw new \RuntimeException('Voucher sudah kedaluwarsa.');
+                    }
+
+                    if ($subtotalHarga < (float) $voucher->min_belanja) {
+                        throw new \RuntimeException(
+                            'Minimum belanja untuk voucher ini Rp '.number_format((float) $voucher->min_belanja, 0, ',', '.').'.'
+                        );
+                    }
+
+                    if (! $voucher->masihAdaKuota()) {
+                        throw new \RuntimeException('Kuota voucher sudah habis.');
+                    }
+
+                    if (VoucherUsage::where('voucher_id', $voucher->id)
+                        ->where('customer_id', $customerId)
+                        ->exists()) {
+                        throw new \RuntimeException('Anda sudah pernah memakai voucher ini.');
+                    }
+
+                    $diskon = (float) $voucher->hitungDiskon($subtotalHarga);
+
+                    if ($diskon <= 0) {
+                        throw new \RuntimeException('Voucher tidak menghasilkan potongan untuk pesanan ini.');
+                    }
+                }
+
+                $totalHarga = max(0, $subtotalHarga - $diskon);
+
                 $antrian = $warung
                     ? app(NomorAntrianService::class)->generate($warung)
                     : null;
 
                 // Snapshot identitas customer saat pesanan dibuat supaya
                 // riwayat pesanan/struk tidak berubah bila data customer diedit.
-                $customer = Customer::find($customerId);
+                $customer = Customer::where('id', $customerId)->lockForUpdate()->first();
+
+                if ($metodeBayar === 'deposit') {
+                    $saldo = (float) ($customer?->saldo ?? 0);
+                    if ($saldo < (float) $totalHarga) {
+                        throw new \RuntimeException(
+                            'Saldo deposit tidak cukup (saldo: Rp '.number_format($saldo, 0, ',', '.').', total: Rp '.number_format((float) $totalHarga, 0, ',', '.').').'
+                        );
+                    }
+                }
+
+                $statusBayar = $metodeBayar === 'deposit' ? Pesanan::BAYAR_LUNAS : Pesanan::BAYAR_BELUM;
 
                 $pesanan = Pesanan::create([
                     'customer_id' => $customerId,
@@ -190,10 +274,29 @@ class KeranjangController extends Controller
                     'nomor_antrian' => $antrian,
                     'tanggal' => now(),
                     'total_harga' => $totalHarga,
+                    'diskon' => $diskon,
+                    'voucher_id' => $voucher?->id,
                     'status' => Pesanan::STATUS_MENUNGGU,
                     'metode_bayar' => $metodeBayar,
-                    'status_bayar' => Pesanan::BAYAR_BELUM,
+                    'status_bayar' => $statusBayar,
+                    // Kode verifikasi manual untuk QRIS (dicocokkan kasir).
+                    'kode_bayar' => $metodeBayar === 'qris'
+                        ? str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT)
+                        : null,
                 ]);
+
+                if ($metodeBayar === 'deposit' && $customer) {
+                    $customer->decrement('saldo', $totalHarga);
+                }
+
+                if ($voucher) {
+                    VoucherUsage::create([
+                        'voucher_id' => $voucher->id,
+                        'customer_id' => $customerId,
+                        'pesanan_id' => $pesanan->id,
+                        'diskon' => $diskon,
+                    ]);
+                }
 
                 foreach ($barisPesanan as $baris) {
                     PesananItem::create([
@@ -214,14 +317,23 @@ class KeranjangController extends Controller
                     }
                 }
 
+                $catatanLog = "Pesanan dibuat oleh customer. Metode bayar: {$metodeBayar}.";
+                if ($voucher && $diskon > 0) {
+                    $catatanLog .= " Voucher {$voucher->kode} dipakai, potongan Rp ".number_format($diskon, 0, ',', '.').'.';
+                }
+                if ($metodeBayar === 'deposit') {
+                    $catatanLog .= ' Saldo deposit terpotong Rp '.number_format((float) $totalHarga, 0, ',', '.').'.';
+                }
+                if ($catatan) {
+                    $catatanLog .= " Catatan: {$catatan}";
+                }
+
                 PesananLog::create([
                     'pesanan_id' => $pesanan->id,
                     'user_id' => Auth::id(),
                     'dari_status' => null,
                     'ke_status' => Pesanan::STATUS_MENUNGGU,
-                    'catatan' => $catatan
-                        ? "Pesanan dibuat oleh customer. Catatan: {$catatan}"
-                        : 'Pesanan dibuat oleh customer.',
+                    'catatan' => $catatanLog,
                 ]);
 
                 // Kosongkan keranjang.
@@ -245,12 +357,18 @@ class KeranjangController extends Controller
     {
         $prefix = 'NRG-'.now()->format('Ymd').'-';
 
-        $urutan = Pesanan::where('nomor_pesanan', 'like', $prefix.'%')
+        $nomorTerakhir = Pesanan::where('nomor_pesanan', 'like', $prefix.'%')
             ->lockForUpdate()
-            ->count() + 1;
+            ->orderByDesc('nomor_pesanan')
+            ->value('nomor_pesanan');
 
-        // Retry bila ternyata bentrok (race antar transaksi).
-        for ($i = 0; $i < 5; $i++) {
+        $urutan = 1;
+        if ($nomorTerakhir && preg_match('/(\d{4})$/', $nomorTerakhir, $m)) {
+            $urutan = ((int) $m[1]) + 1;
+        }
+
+        // Retry bila ternyata bentrok (race antar transaksi / format lama).
+        for ($i = 0; $i < 10; $i++) {
             $kandidat = $prefix.str_pad((string) ($urutan + $i), 4, '0', STR_PAD_LEFT);
 
             if (! Pesanan::where('nomor_pesanan', $kandidat)->exists()) {
@@ -258,7 +376,7 @@ class KeranjangController extends Controller
             }
         }
 
-        return $prefix.now()->format('Hisv');
+        return $prefix.now()->format('His').random_int(10, 99);
     }
 
     private function jumlahDiKeranjang(int $keranjangId, int $menuId): int

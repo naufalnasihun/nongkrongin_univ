@@ -134,7 +134,12 @@
                     </div>
 
                     <div>
-                        <label for="password" class="label">Password</label>
+                        <div class="flex items-center justify-between">
+                            <label for="password" class="label">Password</label>
+                            <a href="{{ route('password.request') }}" class="text-xs font-medium text-emerald-700 hover:underline mb-1.5">
+                                Lupa password?
+                            </a>
+                        </div>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-gray-400">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -179,10 +184,17 @@
                     </button>
                 </form>
 
-                <div class="mt-8 pt-6 border-t border-gray-100">
+                                <div class="mt-8 pt-6 border-t border-gray-100">
                     <p class="text-center text-sm text-gray-500">
-                        💡 Gunakan akun yang diberikan oleh admin kantin untuk masuk.
+                        Belum punya akun?
+                        <a href="{{ route('register') }}" class="text-emerald-700 font-semibold hover:underline">Daftar customer</a>
                     </p>
+                    <p class="text-center text-xs text-gray-400 mt-2">
+                        Admin/kasir gunakan akun dari admin.
+                    </p>
+                    <div class="mt-3 text-[11px] text-gray-400 text-center leading-relaxed">
+                        Demo: admin@nongkrongin.test / kasir@nongkrongin.test / customer@nongkrongin.test (password: <span class="font-mono">password</span>)
+                    </div>
                 </div>
 
             </div>

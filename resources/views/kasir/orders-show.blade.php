@@ -76,10 +76,26 @@
                     </div>
                 @endforeach
             </div>
-            <div class="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
-                <span class="font-semibold text-gray-700">Total</span>
-                <span class="text-lg font-bold text-emerald-700">Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}</span>
-            </div>
+            @if ($pesanan->diskon > 0)
+                <div class="flex items-center justify-between mt-4 pt-4 border-t border-gray-100 text-sm">
+                    <span class="text-gray-500">
+                        Diskon voucher
+                        @if ($pesanan->voucher)
+                            <span class="font-mono font-semibold text-emerald-700">{{ $pesanan->voucher->kode }}</span>
+                        @endif
+                    </span>
+                    <span class="font-semibold text-emerald-600">−Rp {{ number_format($pesanan->diskon, 0, ',', '.') }}</span>
+                </div>
+                <div class="flex items-center justify-between mt-2">
+                    <span class="font-semibold text-gray-700">Total</span>
+                    <span class="text-lg font-bold text-emerald-700">Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}</span>
+                </div>
+            @else
+                <div class="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
+                    <span class="font-semibold text-gray-700">Total</span>
+                    <span class="text-lg font-bold text-emerald-700">Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}</span>
+                </div>
+            @endif
         </div>
 
         <div class="card p-5">
@@ -129,23 +145,70 @@
                 </div>
             </div>
 
+            @if ($pesanan->bukti_bayar)
+                <div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                    <p class="text-xs font-semibold text-emerald-800 mb-2">Bukti bayar dari customer</p>
+                    <a href="{{ asset('storage/'.$pesanan->bukti_bayar) }}" target="_blank" class="block">
+                        <img src="{{ asset('storage/'.$pesanan->bukti_bayar) }}" alt="Bukti bayar customer"
+                             class="w-full max-h-56 object-contain rounded-lg bg-white border border-emerald-100">
+                    </a>
+                    <a href="{{ asset('storage/'.$pesanan->bukti_bayar) }}" target="_blank"
+                       class="inline-block mt-2 text-xs text-emerald-700 underline">Buka gambar ukuran penuh</a>
+                </div>
+            @elseif ($pesanan->metode_bayar === 'qris' && $pesanan->status_bayar !== \App\Models\Pesanan::BAYAR_LUNAS)
+                <p class="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                    Customer belum mengunggah bukti bayar QRIS.
+                </p>
+            @endif
+
             @if ($pesanan->status_bayar !== \App\Models\Pesanan::BAYAR_LUNAS && !$pesanan->isFinal())
                 <form action="{{ route('kasir.orders.paid', $pesanan) }}" method="POST" class="mt-4 space-y-3">
                     @csrf
                     @method('PATCH')
                     <div>
                         <label class="label">Metode Bayar</label>
-                        <select name="metode_bayar" class="input-field" required>
+                        <select name="metode_bayar" id="metodeBayarKasir" class="input-field" required>
                             @foreach (\App\Models\Pesanan::METODE_BAYAR as $value => $label)
                                 <option value="{{ $value }}" {{ $pesanan->metode_bayar === $value ? 'selected' : '' }}>{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <button type="submit" class="btn-success w-full">💰 Tandai Lunas</button>
+                    <div data-qris-only class="rounded-xl border border-amber-200 bg-amber-50 p-3 {{ $pesanan->metode_bayar === 'qris' ? '' : 'hidden' }}">
+                        <label class="label mb-1">Kode QRIS</label>
+                        <input type="text" name="kode_bayar" inputmode="numeric" maxlength="4" class="input-field bg-white font-mono text-lg tracking-[0.3em] text-center" placeholder="0000" autocomplete="off" data-kode-input>
+                        <p class="text-xs text-amber-700 mt-1">Minta kode 4 digit dari halaman pesanan customer.</p>
+                    </div>
+                    <button type="submit" class="btn-success w-full">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        Tandai Lunas
+                    </button>
                 </form>
             @endif
 
             <a href="{{ route('kasir.orders.struk', $pesanan) }}" target="_blank" class="btn-secondary w-full mt-3">🖨️ Cetak Struk</a>
+        </div>
+
+        <div class="card p-5"
+             data-chat-panel
+             data-chat-url="{{ route('kasir.orders.chat', $pesanan) }}"
+             data-chat-store="{{ route('kasir.orders.chat.store', $pesanan) }}">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="font-bold text-gray-900">Chat Customer</h4>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                    <span class="status-dot text-emerald-500"></span>
+                    Aktif
+                </span>
+            </div>
+            <div class="chat-messages" data-chat-messages></div>
+            <form class="chat-form" data-chat-form>
+                @csrf
+                <input type="text" data-chat-input maxlength="1000" autocomplete="off"
+                       placeholder="Tulis pesan untuk customer...">
+                <button type="submit" class="btn-primary py-2 px-3 text-xs flex-shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                    Kirim
+                </button>
+            </form>
         </div>
 
         @if (!$pesanan->isFinal())
@@ -177,5 +240,31 @@
         @endif
     </div>
 </div>
+
+@push('scripts')
+<script>
+(() => {
+    const select = document.getElementById('metodeBayarKasir');
+    const field = document.querySelector('[data-qris-only]');
+    const input = document.querySelector('[data-kode-input]');
+    if (!select || !field) return;
+
+    const sync = (focus = false) => {
+        const isQris = select.value === 'qris';
+        field.classList.toggle('hidden', !isQris);
+        if (input) {
+            input.required = isQris && {{ $pesanan->kode_bayar ? 'true' : 'false' }};
+            if (isQris && focus) setTimeout(() => input.focus(), 50);
+        }
+    };
+
+    select.addEventListener('change', () => sync(true));
+    input?.addEventListener('input', () => {
+        input.value = input.value.replace(/\D/g, '').slice(0, 4);
+    });
+    sync();
+})();
+</script>
+@endpush
 
 @endsection

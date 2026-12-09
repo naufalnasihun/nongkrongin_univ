@@ -23,8 +23,13 @@
         <div class="rounded-2xl p-6 bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-lg shadow-emerald-600/20">
             <p class="text-sm text-emerald-50/90">Saldo Aktif</p>
             <p class="text-3xl font-bold mt-2">Rp {{ number_format((float) $customer->saldo, 0, ',', '.') }}</p>
-            <div class="mt-4 pt-4 border-t border-white/20 text-xs text-emerald-50/90">
+            <div class="mt-4 pt-4 border-t border-white/20 text-xs text-emerald-50/90 space-y-1">
                 <p>{{ $customer->nama }} · {{ $customer->nim }}</p>
+                <p class="flex items-center justify-between">
+                    <span>Poin loyalitas</span>
+                    <span class="font-bold text-white">{{ number_format((int) $customer->poin, 0, ',', '.') }} poin</span>
+                </p>
+                <p class="text-[11px] text-emerald-50/70">Dapat 1 poin per Rp 1.000 pesanan yang selesai.</p>
             </div>
         </div>
 
@@ -55,12 +60,33 @@
 
                 <div>
                     <label class="label">Metode</label>
-                    <select name="metode" class="input-field" required>
-                        <option value="qris" {{ old('metode') === 'qris' ? 'selected' : '' }}>QRIS</option>
+                    <select name="metode" id="metodeTopup" class="input-field" required>
+                        <option value="qris" {{ old('metode', 'qris') === 'qris' ? 'selected' : '' }}>QRIS</option>
                         <option value="cash" {{ old('metode') === 'cash' ? 'selected' : '' }}>Tunai (di kasir)</option>
                         <option value="transfer" {{ old('metode') === 'transfer' ? 'selected' : '' }}>Transfer</option>
                     </select>
                     @error('metode') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                </div>
+
+                <div id="qrisTopupBox" class="hidden rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-amber-50/70 p-3">
+                    <p class="text-xs text-gray-600 mb-2">Scan QRIS lalu kirim pengajuan. Kasir akan konfirmasi setelah pembayaran diterima.</p>
+                    <div class="flex flex-col items-center gap-2">
+                        @php
+                            $qrisStatic = \App\Support\Qris::url();
+                        @endphp
+                        <div class="qr-frame">
+                            @if ($qrisStatic)
+                                <img src="{{ $qrisStatic }}" alt="QRIS Nongkrongin Univ" class="w-40 h-40 object-contain rounded-lg bg-white">
+                            @else
+                                <img id="qrisTopupImg" src="" alt="QR QRIS Topup" class="w-40 h-40 object-contain rounded-lg bg-white" loading="lazy">
+                            @endif
+                        </div>
+                        <p class="text-[11px] text-gray-500">QRIS Nongkrongin Univ</p>
+                        <p id="qrisTopupNominal" class="text-sm font-semibold text-emerald-700"></p>
+                        <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1 text-center">
+                            Verifikasi manual oleh kasir (belum gateway otomatis).
+                        </p>
+                    </div>
                 </div>
 
                 <div>
@@ -116,5 +142,36 @@
         </div>
     </div>
 </div>
+
+<script>
+(() => {
+    const metode = document.getElementById('metodeTopup');
+    const box = document.getElementById('qrisTopupBox');
+    const jumlah = document.querySelector('[name=jumlah]');
+    const img = document.getElementById('qrisTopupImg');
+    const nominal = document.getElementById('qrisTopupNominal');
+    if (!metode || !box) return;
+
+    function syncQris() {
+        const isQris = metode.value === 'qris';
+        box.classList.toggle('hidden', !isQris);
+        const val = Number(jumlah?.value || 0);
+        if (nominal) {
+            nominal.textContent = val > 0 ? 'Nominal: Rp ' + val.toLocaleString('id-ID') : 'Masukkan nominal top-up';
+        }
+        if (img && isQris) {
+            const payload = encodeURIComponent('NONGKRONGIN-UNIV|TOPUP|NOMINAL=' + (val > 0 ? val : 0));
+            img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=10&data=' + payload;
+        }
+    }
+
+    metode.addEventListener('change', syncQris);
+    jumlah?.addEventListener('input', syncQris);
+    document.querySelectorAll('button[onclick*="[name=jumlah]"]').forEach((btn) => {
+        btn.addEventListener('click', () => setTimeout(syncQris, 0));
+    });
+    syncQris();
+})();
+</script>
 
 @endsection

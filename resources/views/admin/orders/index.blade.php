@@ -49,6 +49,7 @@
                     <th class="table-header">Pembayaran</th>
                     <th class="table-header">Status</th>
                     <th class="table-header">Tanggal</th>
+                    <th class="table-header">Aksi</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-50">
@@ -65,7 +66,7 @@
                             ? collect([$pesanan->warung])
                             : $pesanan->items->map(fn ($i) => $i->menu?->warung)->filter()->unique('id');
                     @endphp
-                    <tr class="hover:bg-gray-50/50 transition-colors">
+                    <tr class="data-row hover:bg-gray-50/50 transition-colors">
                         <td class="table-cell">
                             <div class="flex flex-col">
                                 <span class="font-medium text-gray-900">{{ $pesanan->nomor_pesanan }}</span>
@@ -96,7 +97,12 @@
                                 <span class="text-gray-400 text-xs">-</span>
                             @endif
                         </td>
-                        <td class="table-cell font-medium">Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}</td>
+                        <td class="table-cell font-medium">
+                            Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}
+                            @if ($pesanan->diskon > 0)
+                                <div class="text-[10px] text-emerald-600">Diskon −Rp {{ number_format($pesanan->diskon, 0, ',', '.') }}</div>
+                            @endif
+                        </td>
                         <td class="table-cell">
                             @if ($pesanan->status_bayar === 'Lunas')
                                 <span class="badge bg-emerald-100 text-emerald-700">Lunas</span>
@@ -105,12 +111,34 @@
                             @endif
                             <div class="text-[10px] text-gray-400 mt-0.5 uppercase">{{ $pesanan->metode_bayar ?? '-' }}</div>
                         </td>
-                        <td class="table-cell"><span class="badge {{ $badgeClass }}">{{ $pesanan->status }}</span></td>
+                        <td class="table-cell">
+                            <span class="badge {{ $badgeClass }}">
+                                @if (! $pesanan->isFinal())
+                                    <span class="status-dot"></span>
+                                @endif
+                                {{ $pesanan->status }}
+                            </span>
+                        </td>
                         <td class="table-cell text-gray-500">{{ $pesanan->tanggal->format('d M Y, H:i') }}</td>
+                        <td class="table-cell">
+                            @if (! $pesanan->isFinal())
+                                <form action="{{ route('admin.orders.cancel', $pesanan) }}" method="POST"
+                                      data-confirm="Batalkan pesanan {{ $pesanan->nomor_pesanan }}? Stok dan saldo deposit (bila ada) akan dikembalikan.">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="btn-danger py-1.5 px-3 text-xs whitespace-nowrap">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        Batalkan
+                                    </button>
+                                </form>
+                            @else
+                                <span class="text-xs text-gray-400">-</span>
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="text-center text-gray-400 py-12">
+                        <td colspan="8" class="text-center text-gray-400 py-12">
                             <div class="text-4xl mb-2">📋</div>
                             Belum ada pesanan.
                         </td>
@@ -133,7 +161,7 @@
                 };
                 $lokasi = $pesanan->warung ? $pesanan->warung->nama_warung : ($pesanan->items->first()?->menu?->warung?->nama_warung ?? '-');
             @endphp
-            <div class="p-4">
+            <div class="p-4 order-card" data-order-status="{{ $pesanan->status }}">
                 <div class="flex items-start justify-between gap-3 mb-2">
                     <div class="min-w-0">
                         <p class="font-semibold text-gray-900 text-sm truncate">{{ $pesanan->nomor_pesanan }}</p>
@@ -141,7 +169,12 @@
                             {{ $pesanan->nama_customer }}@if ($pesanan->nim_customer) <span class="text-gray-400">·</span> {{ $pesanan->nim_customer }}@endif · {{ $lokasi }}
                         </p>
                     </div>
-                    <span class="badge {{ $badgeClass }} flex-shrink-0">{{ $pesanan->status }}</span>
+                    <span class="badge {{ $badgeClass }} flex-shrink-0">
+                        @if (! $pesanan->isFinal())
+                            <span class="status-dot"></span>
+                        @endif
+                        {{ $pesanan->status }}
+                    </span>
                 </div>
                 <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
@@ -154,9 +187,24 @@
                             <span class="text-xs font-medium text-amber-600">Belum bayar</span>
                         @endif
                     </div>
-                    <span class="font-bold text-emerald-700">Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}</span>
+                    <span class="font-bold text-emerald-700 text-right">
+                        Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}
+                        @if ($pesanan->diskon > 0)
+                            <span class="block text-[10px] font-normal text-emerald-600">Diskon −Rp {{ number_format($pesanan->diskon, 0, ',', '.') }}</span>
+                        @endif
+                    </span>
                 </div>
-                <p class="text-[11px] text-gray-400 mt-1.5">{{ $pesanan->tanggal->format('d M Y, H:i') }} · {{ $pesanan->items->count() }} item</p>
+                <div class="flex items-center justify-between mt-2">
+                    <p class="text-[11px] text-gray-400">{{ $pesanan->tanggal->format('d M Y, H:i') }} · {{ $pesanan->items->count() }} item</p>
+                    @if (! $pesanan->isFinal())
+                        <form action="{{ route('admin.orders.cancel', $pesanan) }}" method="POST"
+                              data-confirm="Batalkan pesanan {{ $pesanan->nomor_pesanan }}? Stok dan saldo deposit (bila ada) akan dikembalikan.">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn-danger py-1 px-2.5 text-xs">Batalkan</button>
+                        </form>
+                    @endif
+                </div>
             </div>
         @empty
             <div class="text-center text-gray-400 py-12">

@@ -15,12 +15,14 @@ class Customer extends Model
         'nim',
         'kelas',
         'saldo',
+        'poin',
     ];
 
     protected function casts(): array
     {
         return [
             'saldo' => 'decimal:2',
+            'poin' => 'integer',
         ];
     }
 
@@ -42,5 +44,10 @@ class Customer extends Model
     public function pesanans()
     {
         return $this->hasMany(Pesanan::class);
+    }
+
+    public function voucherUsages()
+    {
+        return $this->hasMany(VoucherUsage::class);
     }
 }

@@ -153,6 +153,23 @@ class TopupSaldoTest extends TestCase
         $this->assertSame(Pesanan::BAYAR_LUNAS, $pesanan->fresh()->status_bayar);
     }
 
+    public function test_pembayaran_deposit_ulang_tidak_memotong_saldo_lagi(): void
+    {
+        $this->customer->update(['saldo' => 50000]);
+        $pesanan = $this->buatPesanan(total: 15000, metode: 'deposit');
+
+        $this->actingAs($this->kasirUser)
+            ->patch(route('kasir.orders.paid', $pesanan), ['metode_bayar' => 'deposit'])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->kasirUser)
+            ->patch(route('kasir.orders.paid', $pesanan), ['metode_bayar' => 'deposit'])
+            ->assertSessionHas('error');
+
+        $this->assertEquals(35000, (float) $this->customer->fresh()->saldo);
+        $this->assertSame(Pesanan::BAYAR_LUNAS, $pesanan->fresh()->status_bayar);
+    }
+
     public function test_bayar_deposit_ditolak_bila_saldo_kurang(): void
     {
         $this->customer->update(['saldo' => 5000]);

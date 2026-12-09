@@ -45,6 +45,10 @@ class ProfileController extends Controller
             $rules['nama'] = ['required', 'string', 'max:100'];
         }
 
+        if ($user->admin) {
+            $rules['nama'] = ['required', 'string', 'max:100'];
+        }
+
         $validated = $request->validate($rules);
 
         $user->update([
@@ -60,6 +64,8 @@ class ProfileController extends Controller
             ]);
         } elseif ($user->kasir && isset($validated['nama'])) {
             $user->kasir->update(['nama' => $validated['nama']]);
+        } elseif ($user->admin && isset($validated['nama'])) {
+            $user->admin->update(['nama' => $validated['nama']]);
         }
 
         return back()->with('success', 'Profil berhasil diperbarui.');

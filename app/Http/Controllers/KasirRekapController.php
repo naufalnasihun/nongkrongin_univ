@@ -6,6 +6,7 @@ use App\Models\Pesanan;
 use App\Models\PesananItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Rekap harian & tutup buku (closing) kasir.
@@ -23,7 +24,17 @@ class KasirRekapController extends Controller
             ? Carbon::parse($request->tanggal)->toDateString()
             : today()->toDateString();
 
-        $base = fn () => Pesanan::whereDate('tanggal', $tanggal);
+        $kasir = Auth::user()?->kasir;
+        $warungId = ($kasir && isset($kasir->warung_id) && $kasir->warung_id) ? $kasir->warung_id : null;
+
+        $base = function () use ($tanggal, $warungId) {
+            $q = Pesanan::whereDate('tanggal', $tanggal);
+            if ($warungId) {
+                $q->where('warung_id', $warungId);
+            }
+
+            return $q;
+        };
 
         $totalPesanan = $base()->count();
         $pesananSelesai = $base()->where('status', Pesanan::STATUS_SELESAI)->count();
@@ -64,10 +75,14 @@ class KasirRekapController extends Controller
             ->values();
 
         // Menu terjual hari itu (agregasi di PHP agar portabel).
-        $menuTerjual = PesananItem::query()
+        $menuTerjualQuery = PesananItem::query()
             ->join('pesanans', 'pesanans.id', '=', 'pesanan_items.pesanan_id')
             ->whereDate('pesanans.tanggal', $tanggal)
-            ->where('pesanans.status', '!=', Pesanan::STATUS_DIBATALKAN)
+            ->where('pesanans.status', '!=', Pesanan::STATUS_DIBATALKAN);
+        if ($warungId) {
+            $menuTerjualQuery->where('pesanans.warung_id', $warungId);
+        }
+        $menuTerjual = $menuTerjualQuery
             ->get(['pesanan_items.nama_menu_snapshot', 'pesanan_items.jumlah', 'pesanan_items.subtotal'])
             ->groupBy(fn ($r) => $r->nama_menu_snapshot ?: '(menu dihapus)')
             ->map(fn ($items, $nama) => (object) [

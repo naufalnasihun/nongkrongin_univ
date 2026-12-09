@@ -114,6 +114,16 @@
     <div class="divider"></div>
 
     <table>
+        @if ($pesanan->diskon > 0)
+            <tr>
+                <td>Subtotal</td>
+                <td class="right">Rp {{ number_format($pesanan->items->sum('subtotal'), 0, ',', '.') }}</td>
+            </tr>
+            <tr>
+                <td>Diskon{{ $pesanan->voucher ? ' '.$pesanan->voucher->kode : '' }}</td>
+                <td class="right">-Rp {{ number_format($pesanan->diskon, 0, ',', '.') }}</td>
+            </tr>
+        @endif
         <tr class="total-row">
             <td>TOTAL</td>
             <td class="right">Rp {{ number_format($pesanan->total_harga, 0, ',', '.') }}</td>

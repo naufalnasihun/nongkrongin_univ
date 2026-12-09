@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pesanan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class KasirPollingController extends Controller
 {
@@ -17,6 +18,10 @@ class KasirPollingController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $query = Pesanan::query();
+        $kasir = Auth::user()?->kasir;
+        if ($kasir && isset($kasir->warung_id) && $kasir->warung_id) {
+            $query->where('warung_id', $kasir->warung_id);
+        }
 
         $masuk = (clone $query)->where('status', Pesanan::STATUS_MENUNGGU)->count();
         $diproses = (clone $query)->where('status', Pesanan::STATUS_DIPROSES)->count();
@@ -30,12 +35,15 @@ class KasirPollingController extends Controller
 
         $baru = collect();
         if ($sinceId >= 0) {
-            $baru = Pesanan::with('customer:id,nama,nim')
+            $baruQuery = Pesanan::with('customer:id,nama,nim')
                 ->where('id', '>', $sinceId)
                 ->where('status', Pesanan::STATUS_MENUNGGU)
                 ->orderBy('id')
-                ->take(10)
-                ->get()
+                ->take(10);
+            if ($kasir && isset($kasir->warung_id) && $kasir->warung_id) {
+                $baruQuery->where('warung_id', $kasir->warung_id);
+            }
+            $baru = $baruQuery->get()
                 ->map(fn ($p) => [
                     'id' => $p->id,
                     'nomor_pesanan' => $p->nomor_pesanan,

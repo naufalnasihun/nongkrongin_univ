@@ -9,7 +9,7 @@
     <div class="lg:col-span-2 space-y-6">
 
         <div class="card p-6 bg-gradient-to-br from-emerald-600 to-emerald-700 text-white relative overflow-hidden">
-            <div class="absolute -right-6 -top-6 text-8xl opacity-10 select-none">🍔</div>
+            <div class="absolute -right-6 -top-6 text-8xl opacity-10 select-none animate-float">🍔</div>
             <p class="text-emerald-100 text-sm relative">Selamat datang,</p>
             <h2 class="text-2xl font-bold mt-1 relative">{{ $customer->nama }} 👋</h2>
             <div class="flex flex-wrap items-center gap-2 mt-2 relative">
@@ -28,62 +28,85 @@
             <p class="text-emerald-100 text-sm mt-3 relative">Pesan makanan kantin favoritmu tanpa antre. Cepat, praktis, dan nikmat!</p>
         </div>
 
-        @php
-            $kantinAktif = request('kantin_id');
-            $warungAktif = request('warung_id');
-            $warungsKantinAktif = $kantinAktif
-                ? ($kantins->firstWhere('id', (int) $kantinAktif)?->warungs ?? collect())
-                : collect();
-        @endphp
-
-        {{-- Pilih Kantin (primary grouping) --}}
-        <div class="card p-4">
-            <p class="text-sm font-semibold text-gray-800 mb-2 flex items-center gap-2">
-                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                Pilih Kantin
-            </p>
-            <div class="flex flex-wrap gap-2">
-                <a href="{{ route('customer.dashboard', request()->except(['kantin_id', 'warung_id'])) }}"
-                   class="px-4 py-2 rounded-xl text-sm font-medium transition-all border {{ !$kantinAktif ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-emerald-300 hover:text-emerald-700' }}">
-                    Semua Kantin
-                </a>
-                @foreach ($kantins as $kantin)
-                    <a href="{{ route('customer.dashboard', array_merge(request()->except(['kantin_id', 'warung_id']), ['kantin_id' => $kantin->id])) }}"
-                       class="px-4 py-2 rounded-xl text-sm font-medium transition-all border {{ (int) $kantinAktif === $kantin->id ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-emerald-300 hover:text-emerald-700' }}">
-                        {{ $kantin->nama_kantin }}
-                        <span class="text-xs opacity-70">({{ $kantin->warungs->count() }})</span>
-                    </a>
-                @endforeach
+        @if (! $warungAktif)
+            {{-- LANGKAH 1: pilih warung dulu (menu belum ditampilkan) --}}
+            <div class="card p-5 bg-gradient-to-br from-emerald-50 to-white border border-emerald-100">
+                <h3 class="font-bold text-gray-900 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    Pilih Warung Dulu
+                </h3>
+                <p class="text-sm text-gray-600 mt-1">Satu pesanan hanya bisa berisi menu dari <b>satu warung yang sama</b>. Pilih warung untuk melihat menunya.</p>
             </div>
 
-            {{-- Pilih Warung (muncul bila kantin dipilih) --}}
-            @if ($kantinAktif && $warungsKantinAktif->isNotEmpty())
-                <div class="mt-3 pt-3 border-t border-gray-100">
-                    <p class="text-sm font-semibold text-gray-800 mb-2">Pilih Warung</p>
-                    <div class="flex flex-wrap gap-2">
-                        <a href="{{ route('customer.dashboard', request()->except('warung_id')) }}"
-                           class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all border {{ !$warungAktif ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-white text-gray-500 border-gray-200 hover:border-emerald-300' }}">
-                            Semua Warung
-                        </a>
-                        @foreach ($warungsKantinAktif as $warung)
-                            <a href="{{ route('customer.dashboard', array_merge(request()->except('warung_id'), ['warung_id' => $warung->id])) }}"
-                               class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all border {{ (int) $warungAktif === $warung->id ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-white text-gray-500 border-gray-200 hover:border-emerald-300' }}">
-                                {{ $warung->nama_warung }}
-                            </a>
-                        @endforeach
-                    </div>
+            @if ($warungKeranjang)
+                <div class="card p-4 border-l-4 border-amber-400 bg-amber-50/60">
+                    <p class="text-sm text-amber-800">
+                        🛒 Keranjangmu saat ini berisi menu dari <b>{{ $warungKeranjang->nama_warung }}</b>. Selesaikan pesanan itu dulu, atau kosongkan keranjang sebelum memesan dari warung lain.
+                    </p>
                 </div>
             @endif
-        </div>
 
-        {{-- Pencarian & filter kategori/harga --}}
-        <form method="GET" class="card p-4">
-            @if (request('kantin_id'))
-                <input type="hidden" name="kantin_id" value="{{ request('kantin_id') }}">
+            @forelse ($kantins as $kantin)
+                <div class="card p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="font-semibold text-gray-900 flex items-center gap-2">
+                            <span class="text-lg">🏢</span> {{ $kantin->nama_kantin }}
+                        </h4>
+                        <span class="text-xs text-gray-400">{{ $kantin->warungs->count() }} warung</span>
+                    </div>
+
+                    @if ($kantin->warungs->isEmpty())
+                        <p class="text-sm text-gray-400">Belum ada warung di kantin ini.</p>
+                    @else
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            @foreach ($kantin->warungs as $warung)
+                                <a href="{{ route('customer.dashboard', ['warung_id' => $warung->id]) }}"
+                                   class="group flex items-center gap-3 p-3 rounded-xl border border-gray-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50 transition-all">
+                                    <div class="w-11 h-11 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center text-lg flex-shrink-0 shadow-sm shadow-emerald-600/20">🏪</div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="font-semibold text-gray-900 text-sm truncate">{{ $warung->nama_warung }}</p>
+                                        <p class="text-xs text-gray-500 truncate">{{ $warung->deskripsi ?? 'Warung kantin' }}</p>
+                                        <p class="text-xs text-emerald-700 font-medium mt-0.5">{{ $warung->menu_tersedia_count }} menu tersedia</p>
+                                    </div>
+                                    <svg class="w-5 h-5 text-gray-300 group-hover:text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="card p-12 text-center">
+                    <div class="text-5xl mb-4">🏪</div>
+                    <p class="text-gray-500">Belum ada warung yang tersedia saat ini.</p>
+                </div>
+            @endforelse
+        @else
+            {{-- LANGKAH 2: menu warung terpilih --}}
+            <div class="card p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center text-xl flex-shrink-0 shadow-sm shadow-emerald-600/20">🏪</div>
+                    <div class="min-w-0">
+                        <p class="font-bold text-gray-900 truncate">{{ $warungAktif->nama_warung }}</p>
+                        <p class="text-xs text-gray-500 truncate">{{ $warungAktif->kantin?->nama_kantin }}</p>
+                    </div>
+                </div>
+                <a href="{{ route('customer.dashboard') }}" class="btn-outline py-2 text-sm whitespace-nowrap">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    Ganti Warung
+                </a>
+            </div>
+
+            @if ($warungKeranjang && $warungKeranjang->id !== $warungAktif->id)
+                <div class="card p-4 border-l-4 border-amber-400 bg-amber-50/60">
+                    <p class="text-sm text-amber-800">
+                        🛒 Keranjangmu berisi menu dari <b>{{ $warungKeranjang->nama_warung }}</b>. Selesaikan atau kosongkan keranjang dulu agar bisa memesan dari warung ini.
+                    </p>
+                </div>
             @endif
-            @if (request('warung_id'))
-                <input type="hidden" name="warung_id" value="{{ request('warung_id') }}">
-            @endif
+
+            {{-- Pencarian & filter kategori/harga --}}
+            <form method="GET" class="card p-4">
+                <input type="hidden" name="warung_id" value="{{ $warungAktif->id }}">
 
             <div class="flex flex-col sm:flex-row gap-3 mb-3">
                 <div class="flex-1">
@@ -118,7 +141,7 @@
         @if ($menus->isEmpty())
             <div class="card p-12 text-center">
                 <div class="text-5xl mb-4">🍽️</div>
-                <p class="text-gray-500">Tidak ada menu yang tersedia saat ini.</p>
+                <p class="text-gray-500">Belum ada menu yang tersedia di warung ini.</p>
             </div>
         @else
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -141,10 +164,11 @@
                                 <h4 class="font-semibold text-gray-900">{{ $menu->nama_menu }}</h4>
                                 <span class="text-[10px] uppercase tracking-wide font-semibold text-gray-400 flex-shrink-0">{{ $menu->labelKategori() }}</span>
                             </div>
-                            @if ($menu->warung)
-                                <p class="text-xs text-emerald-700 font-medium mt-0.5 truncate">{{ $menu->warung->nama_warung }} • {{ $menu->warung->kantin->nama_kantin }}</p>
+                            @if ($menu->deskripsi)
+                                <p class="text-xs text-gray-500 mt-1 line-clamp-2 min-h-[2rem]">{{ $menu->deskripsi }}</p>
+                            @else
+                                <p class="text-xs text-gray-500 mt-1 line-clamp-2 min-h-[2rem]">Menu spesial {{ $warungAktif->nama_warung }}.</p>
                             @endif
-                            <p class="text-xs text-gray-500 mt-1 line-clamp-2 min-h-[2rem]">{{ $menu->deskripsi ?? 'Menu spesial kantin.' }}</p>
                             <div class="flex items-center justify-between mt-3">
                                 <p class="text-lg font-bold text-emerald-700">Rp {{ number_format($menu->harga, 0, ',', '.') }}</p>
                                 <form action="{{ route('customer.cart.add', $menu) }}" method="POST">
@@ -165,6 +189,7 @@
                 {{ $menus->links() }}
             </div>
         @endif
+        @endif
     </div>
 
     <div class="lg:col-span-1">
@@ -179,6 +204,13 @@
                         <span class="badge-emerald bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-xs font-medium">{{ $jumlahItem }} item</span>
                     @endif
                 </div>
+
+                @if ($warungKeranjang)
+                    <div class="flex items-center gap-2 px-3 py-2 mb-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-medium">
+                        <span>🏪</span>
+                        <span class="truncate">Warung: {{ $warungKeranjang->nama_warung }}</span>
+                    </div>
+                @endif
 
                 @if ($items->isEmpty())
                     <div class="text-center py-8">
@@ -228,6 +260,20 @@
                         <form action="{{ route('customer.checkout') }}" method="POST" id="checkoutForm">
                             @csrf
 
+                            {{-- Kode voucher opsional, divalidasi & dihitung di server --}}
+                            <label class="block mb-3">
+                                <span class="text-xs font-medium text-gray-600">Kode Voucher (opsional)</span>
+                                <input type="text" name="kode_voucher" value="{{ old('kode_voucher') }}"
+                                       maxlength="40" autocomplete="off"
+                                       placeholder="Contoh: HEMAT10"
+                                       class="input-field mt-1 text-sm font-mono uppercase tracking-wide">
+                                <span class="block text-[11px] text-gray-400 mt-1">Diskon dihitung otomatis saat checkout.</span>
+                            </label>
+
+                            @error('kode_voucher')
+                                <p class="text-xs text-red-600 mb-2">{{ $message }}</p>
+                            @enderror
+
                             {{-- Pilihan metode pembayaran --}}
                             <p class="text-sm font-semibold text-gray-800 mb-2">Metode Pembayaran</p>
                             <div class="grid grid-cols-3 gap-2 mb-3">
@@ -239,9 +285,9 @@
                                     <label class="cursor-pointer">
                                         <input type="radio" name="metode_bayar" value="{{ $key }}" class="peer sr-only metode-radio"
                                                {{ old('metode_bayar', 'cash') === $key ? 'checked' : '' }} required>
-                                        <div class="flex flex-col items-center gap-1 px-2 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-500 transition-all
-                                                    peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-700">
-                                            <span class="text-xl">{{ $metodeIcons[$key] ?? '💰' }}</span>
+                                        <div class="flex flex-col items-center gap-1 px-2 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-500 transition-all duration-200
+                                                    peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 peer-checked:shadow-md peer-checked:shadow-emerald-500/15 peer-checked:-translate-y-0.5 peer-checked:ring-2 peer-checked:ring-emerald-100">
+                                            <span class="text-xl transition-transform duration-200 peer-checked:scale-110">{{ $metodeIcons[$key] ?? '💰' }}</span>
                                             <span class="text-xs font-semibold">{{ $metodeDesc[$key] ?? $label }}</span>
                                         </div>
                                     </label>
@@ -249,12 +295,37 @@
                             </div>
 
                             {{-- Info metode terpilih --}}
-                            <div class="text-xs text-gray-500 bg-gray-50 rounded-lg p-2.5 mb-3">
-                                <span data-info="cash" class="hidden">💵 Bayar <b>tunai</b> di kasir saat mengambil pesanan.</span>
-                                <span data-info="qris" class="hidden">📱 Scan <b>QRIS</b> di kasir. Tunjukkan kode pembayaran saat mengambil pesanan.</span>
-                                <span data-info="deposit" class="hidden">💳 Saldo <b>deposit</b> akan dipotong otomatis oleh kasir.</span>
+                            <div class="text-xs text-gray-500 bg-gray-50/80 rounded-xl p-2.5 mb-3 space-y-2">
+                                <div data-info="cash" class="hidden">
+                                    Bayar <b>tunai</b> di kasir saat mengambil pesanan. Status pembayaran dikonfirmasi kasir.
+                                </div>
+                                <div data-info="qris" class="hidden">
+                                    <p>Scan <b>QRIS</b> untuk bayar, lalu tunjukkan bukti bayar ke kasir saat pengambilan.</p>
+                                    <div class="mt-2 flex flex-col items-center gap-2 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-amber-50/70 p-3">
+                                        @php
+                                            $qrisPayload = rawurlencode('NONGKRONGIN-UNIV|QRIS|TOTAL='.$totalKeranjang);
+                                            $qrisQrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=10&data='.$qrisPayload;
+                                            $qrisImageUrl = \App\Support\Qris::url();
+                                        @endphp
+                                        <div class="qr-frame">
+                                            @if ($qrisImageUrl)
+                                                <img src="{{ $qrisImageUrl }}" alt="QRIS Nongkrongin Univ" class="w-40 h-40 object-contain rounded-lg bg-white">
+                                            @else
+                                                <img src="{{ $qrisQrUrl }}" alt="QR QRIS" class="w-40 h-40 object-contain rounded-lg bg-white" loading="lazy">
+                                            @endif
+                                        </div>
+                                        <p class="text-[11px] text-gray-500 text-center">QRIS Nongkrongin Univ</p>
+                                        <p class="text-sm font-semibold text-emerald-700">Total: Rp {{ number_format($totalKeranjang, 0, ',', '.') }}</p>
+                                        <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1 text-center">
+                                            Total di atas belum termasuk voucher. Setelah checkout, total final dan kode verifikasi 4 digit muncul di halaman pesanan.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div data-info="deposit" class="hidden">
+                                    Saldo <b>deposit</b> dipotong otomatis saat checkout. Pastikan saldo cukup.
+                                    <p class="mt-1">Saldo Anda: <b>Rp {{ number_format((float) $customer->saldo, 0, ',', '.') }}</b></p>
+                                </div>
                             </div>
-
                             {{-- Catatan opsional --}}
                             <label class="block mb-3">
                                 <span class="text-xs font-medium text-gray-600">Catatan (opsional)</span>

@@ -72,14 +72,23 @@ class Pesanan extends Model
         'nomor_antrian',
         'tanggal',
         'total_harga',
+        'diskon',
+        'voucher_id',
+        'poin_diberikan',
+        'poin_didapat',
         'status',
         'metode_bayar',
         'status_bayar',
+        'kode_bayar',
+        'bukti_bayar',
     ];
 
     protected $casts = [
         'tanggal' => 'datetime',
         'total_harga' => 'decimal:2',
+        'diskon' => 'decimal:2',
+        'poin_diberikan' => 'boolean',
+        'poin_didapat' => 'integer',
     ];
 
     /**
@@ -123,6 +132,16 @@ class Pesanan extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(PesananLog::class)->latest();
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(PesananMessage::class)->orderBy('created_at');
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class);
     }
 
     public function scopeStatus(Builder $query, ?string $status): Builder

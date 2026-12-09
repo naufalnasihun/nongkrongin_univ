@@ -11,7 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Beranda customer: pemilihan kantin & warung (grouping).
+ * Beranda customer: alur pilih warung dulu, baru tampil menu warung tsb.
  */
 class CustomerDashboardKantinTest extends TestCase
 {
@@ -51,6 +51,15 @@ class CustomerDashboardKantinTest extends TestCase
         ]);
 
         Menu::create([
+            'warung_id' => $this->warungA1->id,
+            'nama_menu' => 'Es Teh A1',
+            'kategori' => 'minuman',
+            'harga' => 5000,
+            'stok' => 10,
+            'ketersediaan' => true,
+        ]);
+
+        Menu::create([
             'warung_id' => $this->warungB1->id,
             'nama_menu' => 'Es B1',
             'kategori' => 'minuman',
@@ -60,55 +69,56 @@ class CustomerDashboardKantinTest extends TestCase
         ]);
     }
 
-    public function test_beranda_menampilkan_pilihan_kantin(): void
+    public function test_beranda_menampilkan_pilihan_warung(): void
     {
         $this->actingAs($this->customer)
             ->get(route('customer.dashboard'))
             ->assertOk()
-            ->assertSee('Pilih Kantin')
-            ->assertSee('Kantin A')
-            ->assertSee('Kantin B')
-            ->assertSee('Semua Kantin');
+            ->assertSee('Pilih Warung Dulu')
+            ->assertSee('Warung A1')
+            ->assertSee('Warung B1');
     }
 
-    public function test_semua_menu_tampil_tanpa_filter(): void
+    public function test_menu_belum_tampil_sebelum_pilih_warung(): void
     {
         $this->actingAs($this->customer)
             ->get(route('customer.dashboard'))
             ->assertOk()
-            ->assertSee('Nasi A1')
-            ->assertSee('Es B1');
-    }
-
-    public function test_filter_kantin_hanya_menampilkan_menu_kantin_itu(): void
-    {
-        $this->actingAs($this->customer)
-            ->get(route('customer.dashboard', ['kantin_id' => $this->kantinA->id]))
-            ->assertOk()
-            ->assertSee('Nasi A1')
+            ->assertDontSee('Nasi A1')
             ->assertDontSee('Es B1');
     }
 
-    public function test_filter_kantin_menampilkan_pilihan_warung(): void
+    public function test_menu_tampil_setelah_pilih_warung(): void
     {
         $this->actingAs($this->customer)
-            ->get(route('customer.dashboard', ['kantin_id' => $this->kantinA->id]))
+            ->get(route('customer.dashboard', ['warung_id' => $this->warungA1->id]))
             ->assertOk()
-            ->assertSee('Pilih Warung')
-            ->assertSee('Warung A1')
-            // Warung dari kantin lain tidak boleh muncul.
-            ->assertDontSee('Warung B1');
+            ->assertSee('Nasi A1')
+            ->assertSee('Es Teh A1')
+            ->assertDontSee('Es B1');
     }
 
-    public function test_filter_warung_menyaring_menu(): void
+    public function test_filter_kategori_menyaring_menu(): void
     {
         $this->actingAs($this->customer)
             ->get(route('customer.dashboard', [
-                'kantin_id' => $this->kantinA->id,
                 'warung_id' => $this->warungA1->id,
+                'kategori' => 'makanan',
             ]))
             ->assertOk()
             ->assertSee('Nasi A1')
-            ->assertDontSee('Es B1');
+            ->assertDontSee('Es Teh A1');
+    }
+
+    public function test_pencarian_menu(): void
+    {
+        $this->actingAs($this->customer)
+            ->get(route('customer.dashboard', [
+                'warung_id' => $this->warungA1->id,
+                'search' => 'Es Teh',
+            ]))
+            ->assertOk()
+            ->assertSee('Es Teh A1')
+            ->assertDontSee('Nasi A1');
     }
 }

@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             KantinSeeder::class,
             WarungSeeder::class,
             MenuSeeder::class,
+            VoucherSeeder::class,
         ]);
     }
 }

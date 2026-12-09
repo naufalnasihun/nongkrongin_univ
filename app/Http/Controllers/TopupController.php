@@ -43,22 +43,31 @@ class TopupController extends Controller
 
         $customer = Auth::user()->customer;
 
-        // Cegah pengajuan ganda yang masih menunggu.
-        $menunggu = $customer->topups()
-            ->where('status', Topup::STATUS_MENUNGGU)
-            ->exists();
+        try {
+            DB::transaction(function () use ($customer, $validated) {
+                // Lock customer supaya dua request bersamaan tidak membuat
+                // dua pengajuan top-up yang sama-sama menunggu.
+                $customer = $customer->newQuery()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
 
-        if ($menunggu) {
-            return back()->with('error', 'Anda masih memiliki pengajuan top-up yang belum dikonfirmasi.');
+                $menunggu = $customer->topups()
+                    ->where('status', Topup::STATUS_MENUNGGU)
+                    ->exists();
+
+                if ($menunggu) {
+                    throw new \RuntimeException('Anda masih memiliki pengajuan top-up yang belum dikonfirmasi.');
+                }
+
+                Topup::create([
+                    'customer_id' => $customer->id,
+                    'jumlah' => $validated['jumlah'],
+                    'metode' => $validated['metode'],
+                    'status' => Topup::STATUS_MENUNGGU,
+                    'catatan' => $validated['catatan'] ?? null,
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        Topup::create([
-            'customer_id' => $customer->id,
-            'jumlah' => $validated['jumlah'],
-            'metode' => $validated['metode'],
-            'status' => Topup::STATUS_MENUNGGU,
-            'catatan' => $validated['catatan'] ?? null,
-        ]);
 
         return back()->with('success', 'Pengajuan top-up dikirim. Silakan bayar & konfirmasi ke kasir.');
     }
@@ -83,21 +92,31 @@ class TopupController extends Controller
     /** Kasir: setujui top-up (saldo bertambah). */
     public function setujui(Request $request, Topup $topup)
     {
-        if ($topup->status !== Topup::STATUS_MENUNGGU) {
-            return back()->with('error', 'Top-up ini sudah diproses.');
+        try {
+            DB::transaction(function () use ($topup) {
+                $topup = Topup::whereKey($topup->id)->lockForUpdate()->firstOrFail();
+
+                if ($topup->status !== Topup::STATUS_MENUNGGU) {
+                    throw new \RuntimeException('Top-up ini sudah diproses.');
+                }
+
+                $customer = $topup->customer()->lockForUpdate()->first();
+                if (! $customer) {
+                    throw new \RuntimeException('Customer top-up tidak ditemukan.');
+                }
+
+                $customer->increment('saldo', $topup->jumlah);
+
+                $topup->update([
+                    'status' => Topup::STATUS_DISETUJUI,
+                    'dikonfirmasi_oleh' => Auth::id(),
+                    'dikonfirmasi_pada' => now(),
+                    'referensi' => $topup->referensi ?: 'MANUAL-'.now()->format('YmdHis'),
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        DB::transaction(function () use ($topup) {
-            $customer = $topup->customer()->lockForUpdate()->first();
-            $customer->increment('saldo', $topup->jumlah);
-
-            $topup->update([
-                'status' => Topup::STATUS_DISETUJUI,
-                'dikonfirmasi_oleh' => Auth::id(),
-                'dikonfirmasi_pada' => now(),
-                'referensi' => $topup->referensi ?: 'MANUAL-'.now()->format('YmdHis'),
-            ]);
-        });
 
         return back()->with('success', "Top-up Rp {$topup->jumlah} disetujui. Saldo customer bertambah.");
     }
@@ -105,20 +124,28 @@ class TopupController extends Controller
     /** Kasir: tolak top-up. */
     public function tolak(Request $request, Topup $topup)
     {
-        if ($topup->status !== Topup::STATUS_MENUNGGU) {
-            return back()->with('error', 'Top-up ini sudah diproses.');
-        }
-
         $validated = $request->validate([
             'catatan' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $topup->update([
-            'status' => Topup::STATUS_DITOLAK,
-            'dikonfirmasi_oleh' => Auth::id(),
-            'dikonfirmasi_pada' => now(),
-            'catatan' => $validated['catatan'] ?? 'Ditolak oleh kasir.',
-        ]);
+        try {
+            DB::transaction(function () use ($topup, $validated) {
+                $topup = Topup::whereKey($topup->id)->lockForUpdate()->firstOrFail();
+
+                if ($topup->status !== Topup::STATUS_MENUNGGU) {
+                    throw new \RuntimeException('Top-up ini sudah diproses.');
+                }
+
+                $topup->update([
+                    'status' => Topup::STATUS_DITOLAK,
+                    'dikonfirmasi_oleh' => Auth::id(),
+                    'dikonfirmasi_pada' => now(),
+                    'catatan' => $validated['catatan'] ?? 'Ditolak oleh kasir.',
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', 'Top-up ditolak.');
     }

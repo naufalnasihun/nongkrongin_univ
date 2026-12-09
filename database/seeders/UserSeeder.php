@@ -7,7 +7,6 @@ use App\Models\Customer;
 use App\Models\Kasir;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
 {
@@ -19,47 +18,59 @@ class UserSeeder extends Seeder
         // =========================
         // ADMIN
         // =========================
-        $adminUser = User::create([
-            'name' => 'Admin Nongkrongin Univ',
-            'email' => 'admin@nongkrongin.test',
-            'password' => Hash::make('password'),
-        ]);
+        $adminUser = User::updateOrCreate(
+            ['email' => 'admin@nongkrongin.test'],
+            [
+                'name' => 'Admin Nongkrongin Univ',
+                'password' => 'password',
+            ]
+        );
 
-        Admin::create([
-            'user_id' => $adminUser->id,
-            'id_admin' => 'ADM001',
-            'nama' => 'Admin Nongkrongin Univ',
-        ]);
+        Admin::updateOrCreate(
+            ['user_id' => $adminUser->id],
+            [
+                'id_admin' => 'ADM001',
+                'nama' => 'Admin Nongkrongin Univ',
+            ]
+        );
 
         // =========================
         // KASIR
         // =========================
-        $kasirUser = User::create([
-            'name' => 'Kasir Nongkrongin Univ',
-            'email' => 'kasir@nongkrongin.test',
-            'password' => Hash::make('password'),
-        ]);
+        $kasirUser = User::updateOrCreate(
+            ['email' => 'kasir@nongkrongin.test'],
+            [
+                'name' => 'Kasir Nongkrongin Univ',
+                'password' => 'password',
+            ]
+        );
 
-        Kasir::create([
-            'user_id' => $kasirUser->id,
-            'id_kasir' => 'KSR001',
-            'nama' => 'Kasir Nongkrongin Univ',
-        ]);
+        Kasir::updateOrCreate(
+            ['user_id' => $kasirUser->id],
+            [
+                'id_kasir' => 'KSR001',
+                'nama' => 'Kasir Nongkrongin Univ',
+            ]
+        );
 
         // =========================
         // CUSTOMER
         // =========================
-        $customerUser = User::create([
-            'name' => 'Customer Nongkrongin Univ',
-            'email' => 'customer@nongkrongin.test',
-            'password' => Hash::make('password'),
-        ]);
+        $customerUser = User::updateOrCreate(
+            ['email' => 'customer@nongkrongin.test'],
+            [
+                'name' => 'Customer Nongkrongin Univ',
+                'password' => 'password',
+            ]
+        );
 
-        Customer::create([
-            'user_id' => $customerUser->id,
-            'nama' => 'Customer Nongkrongin Univ',
-            'nim' => '20260001',
-            'kelas' => 'TI-A',
-        ]);
+        Customer::updateOrCreate(
+            ['user_id' => $customerUser->id],
+            [
+                'nama' => 'Customer Nongkrongin Univ',
+                'nim' => '20260001',
+                'kelas' => 'TI-A',
+            ]
+        );
     }
 }
