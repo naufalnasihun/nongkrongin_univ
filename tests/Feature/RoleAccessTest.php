@@ -49,4 +49,25 @@ class RoleAccessTest extends TestCase
         $this->get(route('admin.dashboard'))
             ->assertRedirect(route('login'));
     }
+
+    public function test_root_mengarahkan_tamu_ke_login(): void
+    {
+        $this->get(route('home'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_root_mengarahkan_setiap_role_ke_dashboard(): void
+    {
+        $this->actingAs($this->buatUser('admin'))
+            ->get(route('home'))
+            ->assertRedirect(route('admin.dashboard'));
+
+        $this->actingAs($this->buatUser('kasir'))
+            ->get(route('home'))
+            ->assertRedirect(route('kasir.dashboard'));
+
+        $this->actingAs($this->buatUser('customer'))
+            ->get(route('home'))
+            ->assertRedirect(route('customer.dashboard'));
+    }
 }
